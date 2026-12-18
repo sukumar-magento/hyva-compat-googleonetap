@@ -1,0 +1,117 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Hyvä version of Mage2Expert_GoogleOneTap::onetap.phtml: the same One Tap flow in plain JavaScript,
+ * using Hyvä's private content (customer section data) instead of RequireJS customer-data.
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Mage2Expert\GoogleOneTap\Block\GoogleOneTap;
+use Magento\Framework\Escaper;
+
+/** @var GoogleOneTap $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+
+if (!$block->shouldRender()) {
+    return;
+}
+
+$config = [
+    'positionClass' => $block->getPromptPositionClass(),
+    'clientId' => $block->getClientId(),
+    'autoSelect' => $block->isAutoSelect(),
+    'cancelOnTapOutside' => $block->isCancelOnTapOutside(),
+    'loginUrl' => $block->getLoginUrl(),
+];
+?>
+<script>
+    /*
+     * The block can be part of full-page-cached pages, so whether the visitor is logged in is decided in the
+     * browser from Hyvä's private content (customer section data), never in PHP.
+     */
+    (() => {
+        const config = <?= /* @noEscape */ json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>;
+        window.mage2expertOneTapConfig = config;
+
+        const hasGoogleId = () => !!(window.google && window.google.accounts && window.google.accounts.id);
+        const isLoggedIn = (sections) => !!(sections && sections.customer && sections.customer.firstname);
+        let started = false;
+
+        function onCredential(response) {
+            fetch(config.loginUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin',
+                body: new URLSearchParams({credential: response.credential}).toString()
+            })
+                .then((res) => res.json())
+                .then((data) => {
+                    if (data && data.success) {
+                        // Make Hyvä load the customer's section data (customer, cart, wishlist...) on the next page
+                        const storage = window.hyva && hyva.getBrowserStorage && hyva.getBrowserStorage();
+                        if (storage) {
+                            storage.removeItem('mage-cache-storage');
+                        }
+                        window.location.href = data.redirectUrl || window.location.href;
+                    } else if (data && data.message) {
+                        console.error('Google One Tap: ' + data.message);
+                    }
+                })
+                .catch((error) => console.error('Google One Tap: ' + error));
+        }
+
+        function initPrompt() {
+            if (!hasGoogleId()) {
+                return;
+            }
+            google.accounts.id.initialize({
+                client_id: config.clientId,
+                callback: onCredential,
+                auto_select: config.autoSelect,
+                cancel_on_tap_outside: config.cancelOnTapOutside,
+                itp_support: true
+            });
+            google.accounts.id.prompt();
+        }
+
+        function start() {
+            if (hasGoogleId()) {
+                initPrompt();
+                return;
+            }
+            if (!window.mage2expertOneTapScriptLoading) {
+                window.mage2expertOneTapScriptLoading = true;
+                const script = document.createElement('script');
+                script.src = 'https://accounts.google.com/gsi/client';
+                script.async = true;
+                script.defer = true;
+                script.onload = initPrompt;
+                document.head.appendChild(script);
+            }
+        }
+
+        document.body.classList.add(config.positionClass);
+
+        window.addEventListener('private-content-loaded', (event) => {
+            const sections = event.detail && event.detail.data;
+            if (isLoggedIn(sections)) {
+                // Section data can be refreshed after the prompt was shown: dismiss it for logged-in customers
+                if (hasGoogleId()) {
+                    google.accounts.id.cancel();
+                }
+                return;
+            }
+            if (!started) {
+                started = true;
+                start();
+            }
+        });
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

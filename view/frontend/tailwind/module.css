@@ -1,0 +1,34 @@
+/*
+ * Mage2Expert Google One Tap Sign In – Hyvä compatibility.
+ * Google renders the One Tap prompt into its own fixed-position container appended to <body>. The template adds
+ * one of the position classes below to <body> so the prompt is shown in the configured corner.
+ */
+@source "../templates";
+
+body.mage2expert-onetap-position-top-right #credential_picker_container {
+  top: 10px !important;
+  right: 10px !important;
+  bottom: auto !important;
+  left: auto !important;
+}
+
+body.mage2expert-onetap-position-top-left #credential_picker_container {
+  top: 10px !important;
+  left: 10px !important;
+  bottom: auto !important;
+  right: auto !important;
+}
+
+body.mage2expert-onetap-position-bottom-right #credential_picker_container {
+  bottom: 10px !important;
+  right: 10px !important;
+  top: auto !important;
+  left: auto !important;
+}
+
+body.mage2expert-onetap-position-bottom-left #credential_picker_container {
+  bottom: 10px !important;
+  left: 10px !important;
+  top: auto !important;
+  right: auto !important;
+}
